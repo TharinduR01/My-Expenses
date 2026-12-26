@@ -1,0 +1,29 @@
+:root{--bg:#eef3f1;--card:#fff;--ink:#14302b;--line:#cbd9d4;--brand:#0b6b58;--in:#187a43;--out:#b23a48;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1b19;--card:#172724;--ink:#e3efeb;--line:#2e4741;--brand:#2a9d84;--in:#5fd08d;--out:#ff8c98;color-scheme:dark}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+header,nav,main{max-width:720px;margin:auto;padding:8px 14px}
+header,nav,.seg{display:flex;gap:6px}
+h1{font-size:1.3rem;margin:0;flex:1}
+h2{font-size:1.05rem;margin:28px 0 8px;border-bottom:2px solid var(--ink)}
+button,input,select{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:9px 12px;min-width:0}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--brand)}
+nav button,.seg button{flex:1;padding-inline:4px}
+button.on,.primary{background:var(--brand);border-color:var(--brand);color:#fff}
+form,#custom{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:8px}
+label{display:grid;gap:3px;font-size:.9rem}
+.seg,.big,.primary,#search{grid-column:1/-1;width:100%}
+.big input{font-size:2rem;font-weight:700}
+.scroll{overflow-x:auto;margin-top:8px}
+table{width:100%;border-collapse:collapse;background:var(--card);font-size:.88rem}
+th,td{text-align:left;padding:8px;border-bottom:1px solid var(--line);vertical-align:top}
+.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.Income{color:var(--in)}.Expense{color:var(--out)}
+#kpis{display:grid;grid-template-columns:1fr 1fr;margin-top:14px;background:var(--card);border-radius:8px}
+#kpis div{padding:12px}
+#kpis b{display:block;font-size:1.25rem;font-variant-numeric:tabular-nums}
+.chart{position:relative;height:250px}.tall{height:360px}
+#toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;width:max-content;max-width:90%}
+#toast:empty{display:none}
