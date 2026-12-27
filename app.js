@@ -1,10 +1,9 @@
-const API_URL = "https://script.google.com/macros/s/AKfycbyqJ96OapuC8Tqtva4mZVzppY6nV6XmbqpyVTG_y18W0LQ7dWnJMPOwsOfRu4_rxMANcA/exec";
-
 const $ = id => document.getElementById(id);
 let db = {accounts:[], categories:[], transactions:[]}, type = 'Expense', period = 'Month', charts = {}, picked = null;
 const ICONS = {'Food & Meals':'🍛','Groceries':'🛒','Utility Bills':'💡','Insurance':'🛡️','Transport':'🚌','Vehicle expense':'🚗',
   'Household':'🏠','Leisure':'🎬','Clothing':'👕','Medical':'💊','Education':'📚','Gift':'🎁','Salary':'💼'};
-const COLORS = ['#0b6b58','#d1495b','#edae49','#30638e','#8f5da8','#66a182','#e07a2f','#4f6d7a','#b56576','#7a9e3a','#2a9dce','#9c6644','#777'];
+const COLORS = ['#0b2a55','#0b5bd3','#4f9df7','#067a6f','#2bb3a3','#5b3f99','#9277d1','#8a2d55','#c4557f','#a65300','#e08a1e','#4b6b2f','#6b7280'];
+const SUB_COLORS = ['#ff6f91','#ffc75f','#00c9a7','#845ec2','#4d8fff','#ff9671','#b5e655','#d65db1','#00b8d9','#c9a227'];
 const ymd = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 const money = n => 'Rs. ' + Number(n).toLocaleString('en-LK', {minimumFractionDigits:2, maximumFractionDigits:2});
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -13,9 +12,9 @@ const uniq = a => [...new Set(a)];
 let toastTimer;
 function toast(msg) { $('toast').textContent = msg; clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').textContent = '', 4000); }
 
-function getKey(force) {
+function getKey() {
   let k = localStorage.getItem('emKey');
-  if (!k || force) { k = prompt('Enter your access key (SECRET_KEY in Code.gs)') || k || ''; localStorage.setItem('emKey', k); }
+  if (!k) { k = prompt('Enter your access key (APP_PASSCODE)') || ''; localStorage.setItem('emKey', k); }
   return k;
 }
 async function call(options, query = '') {
@@ -24,13 +23,16 @@ async function call(options, query = '') {
   return r;
 }
 async function sync() {
-  $('sync').disabled = true; $('sync').textContent = 'Syncing…';
+  $('sync').disabled = true; $('sync').classList.add('spin');
   try {
     db = await call({cache:'no-store'}, '?key=' + encodeURIComponent(getKey()));
     fillForm(); renderRecent(); renderDash();
     return true;
-  } catch (e) { toast('Could not load: ' + e.message); return false; }
-  finally { $('sync').disabled = false; $('sync').textContent = 'Sync'; }
+  } catch (e) {
+    if (e.message === 'Wrong access key') localStorage.removeItem('emKey'); // ask again on next refresh
+    toast('Could not load: ' + e.message); return false;
+  }
+  finally { $('sync').disabled = false; $('sync').classList.remove('spin'); }
 }
 
 function options(el, values, label = v => v) {
@@ -44,6 +46,7 @@ function fillForm() {
   if ($('to').value === $('account').value) $('to').value = names.find(n => n !== $('account').value) || '';
   options($('main'), uniq(db.categories.filter(c => c.Type === type).map(c => c.Main_Category)), m => `${ICONS[m] || '💰'} ${m}`);
   fillSub();
+  window.fillScan?.();
 }
 function fillSub() { options($('sub'), db.categories.filter(c => c.Type === type && c.Main_Category === $('main').value).map(c => c.Sub_Category)); }
 
@@ -94,6 +97,7 @@ function draw(id, type, labels, datasets, extra = {}) {
   charts[id] = new Chart($(id), {type, data:{labels, datasets}, options:{maintainAspectRatio:false, ...extra}});
 }
 function renderDash() {
+  renderNet();
   $('tiles').innerHTML = db.accounts.map(a => `<div>${esc(a.Account_Name)}<b class="${a.Balance < 0 ? 'Expense' : ''}">${money(a.Balance)}</b></div>`).join('') || '<div>Sync to load balances.</div>';
   const [from, to] = range();
   const list = db.transactions.filter(t => t.Date >= from && t.Date <= to);
@@ -103,11 +107,7 @@ function renderDash() {
     ['Net cash flow', money(i - x), i < x ? 'Expense' : 'Income'], ['Savings rate', i ? ((i - x) / i * 100).toFixed(1) + '%' : '—', '']]
     .map(k => `<div>${k[0]}<b class="${k[2]}">${k[1]}</b></div>`).join('');
 
-  const monthly = (new Date(to) - new Date(from)) / 864e5 > 62;
-  const bucket = t => t.Date.slice(0, monthly ? 7 : 10);
-  const keys = uniq([...inc, ...exp].map(bucket)).sort();
-  draw('trend', 'bar', keys, [['Income', inc, '#2f9e64'], ['Expenses', exp, '#d1495b']]
-    .map(([label, l, c]) => ({label, backgroundColor:c, data:keys.map(k => sum(l.filter(t => bucket(t) === k)))})));
+  drawFlow(from, to);
 
   const cats = uniq(exp.map(t => t.Main_Category)).map(name => {
     const l = exp.filter(t => t.Main_Category === name);
@@ -125,6 +125,31 @@ function renderDash() {
 }
 
 function pick(name) { picked = name; setTimeout(renderDash); }
+// Total held in all accounts at the end of each date. Transfers cancel out.
+function drawFlow(from, to) {
+  const end = [to, ymd(new Date())].sort()[0];
+  const change = {};
+  let total = db.accounts.reduce((s,a) => s + (Number(a.Opening_Balance) || 0), 0);
+  db.transactions.forEach(t => {
+    const v = t.Type === 'Income' ? Number(t.Amount) : t.Type === 'Expense' ? -Number(t.Amount) : 0;
+    if (t.Date < from) total += v; else change[t.Date] = (change[t.Date] || 0) + v;
+  });
+  const days = [], values = [];
+  if (from && end) for (let d = new Date(from + 'T00:00'); ymd(d) <= end; d.setDate(d.getDate() + 1)) {
+    total += change[ymd(d)] || 0;
+    days.push(ymd(d)); values.push(Math.round(total * 100) / 100);
+  }
+  draw('trend', 'line', days, [{label:'Total money', data:values, borderColor:'#0b5bd3', backgroundColor:'#0b5bd322',
+    fill:true, pointRadius:days.length > 31 ? 0 : 3}], {interaction:{mode:'index', intersect:false}, plugins:{legend:{display:false}}});
+}
+function renderNet() {
+  const tile = (name, v, c = '') => `<div>${esc(name)}<b class="${c}">${money(v)}</b></div>`;
+  const has = db.accounts.filter(a => a.Balance > 0), owes = db.accounts.filter(a => a.Balance < 0);
+  const a = has.reduce((s,x) => s + x.Balance, 0), l = -owes.reduce((s,x) => s + x.Balance, 0);
+  $('totals').innerHTML = tile('Total assets', a, 'Income') + tile('Total liabilities', l, 'Expense') + tile('Net worth', a - l);
+  $('assets').innerHTML = has.map(x => tile(x.Account_Name, x.Balance)).join('') || '<div>None</div>';
+  $('debts').innerHTML = owes.map(x => tile(x.Account_Name, -x.Balance)).join('') || '<div>None</div>';
+}
 function drawSub(exp) {
   const l = exp.filter(t => t.Main_Category === picked), total = sum(l);
   $('subWrap').hidden = !l.length; $('hint').hidden = !!l.length || !exp.length;
@@ -132,7 +157,7 @@ function drawSub(exp) {
   const subs = uniq(l.map(t => t.Sub_Category)).map(s => [s, sum(l.filter(t => t.Sub_Category === s))]).sort((a,b) => b[1] - a[1]);
   $('subTitle').textContent = `${picked} by subcategory`;
   draw('subPie', 'pie', subs.map(s => `${s[0]} ${(s[1] / total * 100).toFixed(1)}%`),
-    [{data:subs.map(s => s[1]), backgroundColor:COLORS}], {plugins:{legend:{position:'bottom'}}});
+    [{data:subs.map(s => s[1]), backgroundColor:SUB_COLORS}], {plugins:{legend:{position:'bottom'}}});
 }
 function drawYear(year) {
   const now = new Date();
@@ -163,8 +188,8 @@ document.querySelector('nav').onclick = e => {
   const button = e.target.closest('button'); if (!button) return;
   const tab = button.dataset.tab;
   select(e.currentTarget, button);
-  $('title').textContent = tab === 'add' ? 'Add transaction' : 'Dashboard';
-  $('add').hidden = tab !== 'add'; $('dash').hidden = tab !== 'dash';
+  $('title').textContent = {add:'Add transaction', dash:'Dashboard', net:'Assets & liabilities'}[tab];
+  $('add').hidden = tab !== 'add'; $('dash').hidden = tab !== 'dash'; $('net').hidden = tab !== 'net';
   scrollTo(0, 0);
   if (tab === 'dash') renderDash();
 };
@@ -176,7 +201,6 @@ $('period').onclick = e => {
 $('start').onchange = $('end').onchange = renderDash;
 $('search').oninput = renderRecent;
 $('sync').onclick = async () => { if (await sync()) toast('Up to date'); };
-$('settings').onclick = () => { getKey(true); sync(); };
 $('date').value = $('start').value = $('end').value = ymd(new Date());
 sync();
 

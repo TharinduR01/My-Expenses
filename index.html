@@ -11,18 +11,33 @@
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-<header><h1 id="title">Add transaction</h1><button id="install" hidden>Install</button><button id="sync">Sync</button><button id="settings">Settings</button></header>
+<header><h1 id="title">Add transaction</h1><button id="install" hidden>Install</button><button id="sync" aria-label="Refresh" title="Refresh"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 3v5h-5"/></svg></button></header>
 <main>
 <section id="add">
-  <form id="form">
     <div class="seg" id="type"><button type="button" class="on">Expense</button><button type="button">Income</button><button type="button">Transfer</button></div>
-    <label class="big">Amount (Rs.)<input id="amount" type="number" min="0.01" step="0.01" inputmode="decimal" required></label>
+  <div id="scan" class="card">
+    <h3>Scan a bill</h3>
+    <label>1. Payment account<select id="scanAcc"></select></label>
+    <div class="row" id="pick">
+      <label class="filebtn">2. Take photo<input id="camera" type="file" accept="image/*" capture="environment" disabled></label>
+      <label class="filebtn">Upload image / PDF<input id="upload" type="file" accept="image/*,application/pdf" disabled></label>
+    </div>
+    <p id="scanStatus" role="status"></p>
+    <div id="review" hidden>
+      <label>Bill date<input id="billDate" type="date"></label>
+      <div id="items"></div>
+      <p id="check"></p>
+      <div class="row"><button type="button" id="discard">Discard</button><button type="button" id="saveBill" class="primary">Save</button></div>
+    </div>
+  </div>
+  <form id="form">
     <div class="pair">
       <label><span id="accLabel">Account</span><select id="account" required></select></label>
       <label id="toWrap" hidden>To account<select id="to"></select></label>
     </div>
     <label class="cat">Main category<select id="main"></select></label>
     <label class="cat">Subcategory<select id="sub"></select></label>
+    <label class="big">Amount (Rs.)<input id="amount" type="number" min="0.01" step="0.01" inputmode="decimal" required></label>
     <label class="wide">Date<input id="date" type="date" required></label>
     <label class="wide">Note<input id="note" maxlength="120"></label>
     <button id="save" class="primary">Save transaction</button>
@@ -36,7 +51,7 @@
   <div id="custom" hidden><label>Start date<input id="start" type="date"></label><label>End date<input id="end" type="date"></label></div>
   <div id="kpis"></div>
   <h2>Account balances (today)</h2><div id="tiles"></div>
-  <h2>Income vs expenses</h2><div class="chart"><canvas id="trend"></canvas></div>
+  <h2>Total money flow</h2><div class="chart"><canvas id="trend"></canvas></div>
   <h2>Expenses by category</h2><div class="chart tall"><canvas id="donut"></canvas></div>
   <p id="hint">Tap a category to see its subcategories.</p>
   <div id="subWrap" hidden><h2 id="subTitle"></h2><div class="chart tall"><canvas id="subPie"></canvas></div></div>
@@ -44,10 +59,17 @@
   <h2>Top spending</h2>
   <div class="scroll"><table><thead><tr><th>Category</th><th class="num">Spent</th><th class="num">Share</th><th>Top subcategory</th></tr></thead><tbody id="top"></tbody></table></div>
 </section>
+<section id="net" hidden>
+  <div id="totals"></div>
+  <h2>Assets</h2><div id="assets" class="tiles"></div>
+  <h2>Liabilities</h2><div id="debts" class="tiles"></div>
+</section>
 </main>
-<nav><button data-tab="add" class="on"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>Add</button><button data-tab="dash"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Dashboard</button></nav>
+<nav><button data-tab="add" class="on"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>Add</button><button data-tab="dash"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Dashboard</button><button data-tab="net"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h18v13H3zM3 7l12-4v4M16 13h2"/></svg>Assets</button></nav>
 <div id="toast" role="status"></div>
 <script crossorigin="anonymous" src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="config.js"></script>
 <script src="app.js"></script>
+<script src="scan.js"></script>
 </body>
 </html>
